@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#04080f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>HARBOR RAIN — Tactical Night FPS</title>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="screen-title" data-screen="title" style="background-color:#04080f;">
+  <!-- Fullscreen 3D WebGL Canvas -->
+  <canvas id="game-canvas" aria-label="Harbor Rain 3D Viewport"></canvas>
+
+  <!-- Low-quality CSS vignette fallback (shown when body.low-quality is active) -->
+  <div id="css-vignette" class="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- Damage & Low-HP Crimson Screen Vignette -->
+  <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+
+  <!-- Directional Damage Arc Indicator -->
+  <div id="damage-arc-wrap" class="damage-arc-wrap" aria-hidden="true">
+    <div id="damage-arc-rotator" class="damage-arc-rotator">
+      <svg class="damage-arc-svg" viewBox="0 0 240 240" width="240" height="240">
+        <defs>
+          <linearGradient id="dmgArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#ff243c" stop-opacity="0" />
+            <stop offset="50%" stop-color="#ff243c" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="#ff243c" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M 76 26 A 104 104 0 0 1 164 26"
+          fill="none"
+          stroke="url(#dmgArcGrad)"
+          stroke-width="8"
+          stroke-linecap="round"
+        />
+        <polygon points="120,10 113,22 127,22" fill="#ff3b4f" />
+      </svg>
+    </div>
+  </div>
+
+  <!-- Dynamic Crosshair & Hitmarker (Active Gameplay) -->
+  <div id="reticle-layer" class="reticle-layer" aria-hidden="true">
+    <div id="crosshair" class="crosshair" style="--spread: 12px;">
+      <span class="ch-arm ch-top"></span>
+      <span class="ch-arm ch-right"></span>
+      <span class="ch-arm ch-bottom"></span>
+      <span class="ch-arm ch-left"></span>
+      <span class="ch-dot"></span>
+      <svg class="ch-reload-ring" viewBox="0 0 48 48" width="48" height="48">
+        <circle class="ch-reload-track" cx="24" cy="24" r="19" />
+        <circle id="ch-reload-progress" class="ch-reload-progress" cx="24" cy="24" r="19" />
+      </svg>
+    </div>
+
+    <div id="hitmarker" class="hitmarker">
+      <span class="hm-tick hm-tl"></span>
+      <span class="hm-tick hm-tr"></span>
+      <span class="hm-tick hm-bl"></span>
+      <span class="hm-tick hm-br"></span>
+    </div>
+  </div>
+
+  <!-- Active Gameplay Tactical HUD -->
+  <div id="hud-playing" class="hud-layer">
+    <!-- Top-Left: Wave, Hostiles, Score & Combo -->
+    <div class="hud-top-left">
+      <div class="tac-panel wave-panel">
+        <div class="wave-badge">
+          <span class="tac-label">WAVE</span>
+          <span id="hud-wave" class="tac-value wave-num">01</span>
+        </div>
+        <div class="panel-divider"></div>
+        <div class="hostiles-block">
+          <span class="tac-label">HOSTILES</span>
+          <span id="hud-hostiles" class="tac-value hostiles-num">00</span>
+        </div>
+      </div>
+
+      <div class="tac-panel score-panel">
+        <div class="score-block">
+          <span class="tac-label">SCORE</span>
+          <span id="hud-score" class="tac-value score-num">0</span>
+        </div>
+        <div id="hud-combo-wrap" class="combo-badge hidden">
+          <span id="hud-combo" class="combo-num">x2</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Center: Wave Incoming Banner & Kill Feed -->
+    <div class="hud-top-center" aria-live="polite">
+      <div id="wave-banner" class="wave-banner">
+        <div class="wave-banner-line"></div>
+        <div class="wave-banner-body">
+          <div id="wave-banner-title" class="wave-banner-title">WAVE 01</div>
+          <div id="wave-banner-sub" class="wave-banner-sub">HOSTILE CONTACT — NORTH QUAY</div>
+        </div>
+        <div class="wave-banner-line"></div>
+      </div>
+
+      <div id="kill-feed" class="kill-feed"></div>
+    </div>
+
+    <!-- Top-Right: Telemetry Pill, Quality Switcher, Audio Mute, Pause -->
+    <div class="hud-top-right">
+      <div id="perf-pill" class="tac-pill perf-pill" title="Performance Telemetry">
+        <span class="perf-item"><strong id="perf-fps">60</strong> FPS</span>
+        <span class="perf-sep">·</span>
+        <span class="perf-item"><strong id="perf-dc">0</strong> DC</span>
+        <span class="perf-sep">·</span>
+        <span id="perf-tier" class="perf-tier">HIGH</span>
+      </div>
+
+      <div class="hud-controls-row">
+        <div class="quality-group" data-quality-group="hud" role="group" aria-label="Graphics Quality">
+          <button type="button" class="q-btn" data-quality="auto">AUTO</button>
+          <button type="button" class="q-btn" data-quality="high">HIGH</button>
+          <button type="button" class="q-btn" data-quality="medium">MED</button>
+          <button type="button" class="q-btn" data-quality="low">LOW</button>
+        </div>
+
+        <button type="button" id="btn-mute" class="icon-btn" aria-label="Toggle Audio Mute" title="Mute / Unmute">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
+        <button type="button" id="btn-pause" class="icon-btn" aria-label="Pause Game" title="Pause (ESC)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom-Left: Armor / Health Panel -->
+    <div id="health-panel" class="hud-bottom-left tac-panel health-panel">
+      <div class="health-header">
+        <span class="tac-label">ARMOR // VITALS</span>
+        <div class="health-readout">
+          <span id="hud-hp" class="health-num">100</span>
+          <span class="health-unit">HP</span>
+        </div>
+      </div>
+      <div class="health-bar-track">
+        <div id="health-trail" class="health-bar-trail"></div>
+        <div id="health-fill" class="health-bar-fill"></div>
+        <div class="health-bar-ticks"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Weapon Designation, Ammo Readout, Magazine Pips, Reload Bar -->
+    <div id="weapon-panel" class="hud-bottom-right tac-panel weapon-panel">
+      <div class="weapon-header">
+        <span class="weapon-name">MK-18 CARBINE</span>
+        <span class="weapon-caliber">5.56 · SUPP</span>
+      </div>
+
+      <div class="ammo-row">
+        <span id="hud-ammo" class="ammo-current">30</span>
+        <span class="ammo-slash">/</span>
+        <span class="ammo-reserve">&infin;</span>
+      </div>
+
+      <div id="ammo-pips" class="ammo-pips" aria-hidden="true"></div>
+
+      <div id="reload-status" class="reload-status">
+        <span id="reload-label" class="reload-label">[R] RELOAD</span>
+        <div class="reload-bar-track">
+          <div id="reload-bar-fill" class="reload-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Landscape Touch Controls Layer -->
+  <div id="touch-controls" class="touch-controls" aria-hidden="true">
+    <!-- Left Virtual Joystick Zone -->
+    <div id="touch-move-zone" class="touch-move-zone">
+      <div id="touch-move-base" class="touch-joystick-base">
+        <div class="touch-joystick-ring"></div>
+        <div id="touch-move-knob" class="touch-joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Right Touch-Drag Look Zone -->
+    <div id="touch-look-zone" class="touch-look-zone"></div>
+
+    <!-- Ergonomic Right-Side Combat Controls -->
+    <div class="touch-action-cluster">
+      <button type="button" id="btn-touch-ads" class="touch-btn touch-btn-ads" aria-label="Toggle Aim Down Sights">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="7"></circle>
+          <line x1="12" y1="2" x2="12" y2="6"></line>
+          <line x1="12" y1="18" x2="12" y2="22"></line>
+          <line x1="2" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="22" y2="12"></line>
+        </svg>
+        <span>ADS</span>
+      </button>
+
+      <button type="button" id="btn-touch-reload" class="touch-btn touch-btn-reload" aria-label="Reload Weapon">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        <span>RLD</span>
+      </button>
+
+      <button type="button" id="btn-touch-fire" class="touch-btn touch-btn-fire" aria-label="Fire Weapon (Drag to Aim)">
+        <span class="fire-ring"></span>
+        <span class="fire-core">FIRE</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Subtle Portrait Orientation Hint Banner (Touch Devices Only when Portrait) -->
+  <div id="portrait-hint" class="portrait-hint" role="status">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="6" width="18" height="12" rx="2"></rect>
+      <path d="M7 12h.01"></path>
+    </svg>
+    <span>Rotate device to landscape for optimal tactical controls</span>
+  </div>
+
+  <!-- OVERLAY 1: TITLE SCREEN -->
+  <section id="screen-title" class="overlay-screen overlay-title" aria-label="Title Screen">
+    <div class="title-card">
+      <div class="title-header">
+        <div class="tac-kicker">
+          <span class="status-dot"></span>
+          <span>SECTOR 04 // NORTH QUAY CONTAINER TERMINAL</span>
+        </div>
+        <h1 class="game-title">HARBOR <span>RAIN</span></h1>
+        <p class="game-subtitle">TACTICAL NIGHT DEFENSE · HEAVY STORM IN PROGRESS</p>
+      </div>
+
+      <div class="title-main-grid">
+        <div class="controls-brief">
+          <div class="brief-col">
+            <div class="brief-heading">DESKTOP OPS</div>
+            <div class="key-list">
+              <span><kbd>WASD</kbd> Move</span>
+              <span><kbd>SHIFT</kbd> Sprint</span>
+              <span><kbd>LMB</kbd> Fire</span>
+              <span><kbd>RMB</kbd> ADS</span>
+              <span><kbd>R</kbd> Reload</span>
+              <span><kbd>ESC</kbd> Pause</span>
+            </div>
+          </div>
+          <div class="brief-col">
+            <div class="brief-heading">MOBILE DUAL-TOUCH</div>
+            <div class="key-list mobile-hints">
+              <span><strong>Left Zone</strong> Virtual Move Stick</span>
+              <span><strong>Right Zone</strong> Drag to Aim</span>
+              <span><strong>FIRE</strong> Hold + Drag Aim</span>
+              <span><strong>ADS / RLD</strong> Tactical Toggles</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="title-actions">
+          <div class="selector-row">
+            <span class="selector-label">GRAPHICS TIER</span>
+            <div class="quality-group quality-group-lg" data-quality-group="title" role="group" aria-label="Select Graphics Quality">
+              <button type="button" class="q-btn" data-quality="auto">AUTO</button>
+              <button type="button" class="q-btn" data-quality="high">HIGH</button>
+              <button type="button" class="q-btn" data-quality="medium">MED</button>
+              <button type="button" class="q-btn" data-quality="low">LOW</button>
+            </div>
+          </div>
+
+          <button type="button" id="btn-start" class="btn-primary btn-deploy">
+            <span class="btn-label">DEPLOY</span>
+            <span class="btn-sub">ENTER CONTAINER YARD</span>
+          </button>
+
+          <div id="title-highscore-wrap" class="title-highscore hidden">
+            <span>BEST SCORE</span>
+            <strong id="title-highscore">0</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OVERLAY 2: PAUSE SCREEN -->
+  <section id="screen-pause" class="overlay-screen overlay-modal hidden" aria-label="Pause Menu">
+    <div class="modal-card">
+      <div class="tac-kicker">
+        <span class="status-dot amber"></span>
+        <span>COMMS STANDBY</span>
+      </div>
+      <h2 class="modal-title">OPERATION PAUSED</h2>
+
+      <div class="modal-settings">
+        <div class="selector-row">
+          <span class="selector-label">QUALITY</span>
+          <div class="quality-group quality-group-lg" data-quality-group="pause" role="group" aria-label="Pause Graphics Quality">
+            <button type="button" class="q-btn" data-quality="auto">AUTO</button>
+            <button type="button" class="q-btn" data-quality="high">HIGH</button>
+            <button type="button" class="q-btn" data-quality="medium">MED</button>
+            <button type="button" class="q-btn" data-quality="low">LOW</button>
+          </div>
+        </div>
+
+        <div class="selector-row">
+          <span class="selector-label">AUDIO</span>
+          <button type="button" id="btn-pause-mute" class="btn-secondary btn-mute-toggle">
+            <span id="pause-mute-label">SOUND: ON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-resume" class="btn-primary">RESUME</button>
+        <button type="button" id="btn-restart" class="btn-secondary">RESTART</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- OVERLAY 3: GAME OVER SCREEN -->
+  <section id="screen-gameover" class="overlay-screen overlay-modal hidden" aria-label="Game Over">
+    <div class="modal-card gameover-card">
+      <div class="tac-kicker">
+        <span class="status-dot crimson"></span>
+        <span>SIGNAL LOST // SECTOR OVERRUN</span>
+      </div>
+      <h2 class="modal-title gameover-title">KILLED IN ACTION</h2>
+
+      <div class="stats-grid">
+        <div class="stat-cell">
+          <span class="stat-label">WAVE</span>
+          <strong id="go-wave" class="stat-value">01</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">SCORE</span>
+          <strong id="go-score" class="stat-value accent">0</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">KILLS</span>
+          <strong id="go-kills" class="stat-value">0</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">HEADSHOTS</span>
+          <strong id="go-headshots" class="stat-value gold">0</strong>
+        </div>
+        <div class="stat-cell stat-cell-wide">
+          <span class="stat-label">ACCURACY</span>
+          <strong id="go-accuracy" class="stat-value">0%</strong>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-retry" class="btn-primary btn-deploy">
+          <span class="btn-label">REDEPLOY</span>
+          <span class="btn-sub">RE-ENTER HARBOR</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
