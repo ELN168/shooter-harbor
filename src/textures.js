@@ -299,14 +299,14 @@ function buildWetAsphaltMaps() {
     { x: 470, y: 460, rx: 120, ry: 80, rot: -0.6 },
   ];
   for (const p of puddles) {
-    // Puddle mirror mask on roughness (near black = ultra glossy wet reflection)
+    // Puddle wet gloss mask on roughness (soft wide edge, floor ~0.165 so night reflections stay realistic, never black holes)
     rCtx.save();
     rCtx.translate(p.x, p.y);
     rCtx.rotate(p.rot);
-    const rg = rCtx.createRadialGradient(0, 0, p.ry * 0.18, 0, 0, p.rx);
-    rg.addColorStop(0.0, 'rgba(8, 8, 8, 1)');
-    rg.addColorStop(0.68, 'rgba(16, 16, 16, 0.96)');
-    rg.addColorStop(0.88, 'rgba(55, 55, 55, 0.6)');
+    const rg = rCtx.createRadialGradient(0, 0, p.ry * 0.08, 0, 0, p.rx);
+    rg.addColorStop(0.0, 'rgba(42, 42, 42, 0.95)');
+    rg.addColorStop(0.38, 'rgba(56, 56, 56, 0.80)');
+    rg.addColorStop(0.70, 'rgba(88, 88, 88, 0.42)');
     rg.addColorStop(1.0, 'rgba(130, 130, 130, 0)');
     rCtx.fillStyle = rg;
     rCtx.scale(1, p.ry / p.rx);
@@ -315,14 +315,15 @@ function buildWetAsphaltMaps() {
     rCtx.fill();
     rCtx.restore();
 
-    // Darken wet asphalt inside puddle
+    // Subtle cool-blue wet sky sheen inside puddle (avoid heavy black darkening)
     cCtx.save();
     cCtx.translate(p.x, p.y);
     cCtx.rotate(p.rot);
-    const cg = cCtx.createRadialGradient(0, 0, p.ry * 0.1, 0, 0, p.rx);
-    cg.addColorStop(0.0, 'rgba(6, 10, 16, 0.62)');
-    cg.addColorStop(0.75, 'rgba(8, 13, 20, 0.45)');
-    cg.addColorStop(1.0, 'rgba(8, 13, 20, 0)');
+    const cg = cCtx.createRadialGradient(0, 0, p.ry * 0.08, 0, 0, p.rx);
+    cg.addColorStop(0.0, 'rgba(24, 38, 56, 0.24)');
+    cg.addColorStop(0.45, 'rgba(20, 32, 48, 0.16)');
+    cg.addColorStop(0.78, 'rgba(18, 28, 42, 0.06)');
+    cg.addColorStop(1.0, 'rgba(18, 28, 42, 0)');
     cCtx.fillStyle = cg;
     cCtx.scale(1, p.ry / p.rx);
     cCtx.beginPath();
@@ -330,13 +331,13 @@ function buildWetAsphaltMaps() {
     cCtx.fill();
     cCtx.restore();
 
-    // Flatten bump inside standing water
+    // Softly flatten bump inside standing water
     bCtx.save();
     bCtx.translate(p.x, p.y);
     bCtx.rotate(p.rot);
-    const bg = bCtx.createRadialGradient(0, 0, p.ry * 0.2, 0, 0, p.rx);
-    bg.addColorStop(0.0, 'rgba(128, 128, 128, 0.95)');
-    bg.addColorStop(0.75, 'rgba(128, 128, 128, 0.8)');
+    const bg = bCtx.createRadialGradient(0, 0, p.ry * 0.12, 0, 0, p.rx);
+    bg.addColorStop(0.0, 'rgba(128, 128, 128, 0.85)');
+    bg.addColorStop(0.55, 'rgba(128, 128, 128, 0.55)');
     bg.addColorStop(1.0, 'rgba(128, 128, 128, 0)');
     bCtx.fillStyle = bg;
     bCtx.scale(1, p.ry / p.rx);
@@ -523,31 +524,50 @@ function buildNightHarborEnvMap(renderer) {
   const c = createCanvas(512, 256);
   const ctx = c.getContext('2d');
 
-  // Deep stormy moonlit harbor sky reflection gradient
+  // Stormy moonlit harbor sky reflection gradient (lifted upper dome so wet puddles reflect cool night sky)
   const sky = ctx.createLinearGradient(0, 0, 0, 256);
-  sky.addColorStop(0.0, '#050b16');
-  sky.addColorStop(0.32, '#0c1c32');
-  sky.addColorStop(0.50, '#182b44');
-  sky.addColorStop(0.56, '#0b1522');
-  sky.addColorStop(1.0, '#04080e');
+  sky.addColorStop(0.0, '#142642');
+  sky.addColorStop(0.28, '#223e64');
+  sky.addColorStop(0.48, '#345680');
+  sky.addColorStop(0.56, '#142234');
+  sky.addColorStop(1.0, '#080f1a');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 512, 256);
 
+  // Overhead moonlit storm cloud reflection bands (gives puddles soft cool sky sheen from all angles)
+  const cloudBands = [
+    [130, 42, 140, 34, 'rgba(130, 178, 235, 0.40)'],
+    [360, 54, 155, 38, 'rgba(120, 168, 226, 0.36)'],
+  ];
+  for (const [cx, cy, rx, ry, col] of cloudBands) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const cg = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+    cg.addColorStop(0, col);
+    cg.addColorStop(1, 'rgba(40, 72, 112, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Bright silver moonlight reflection lobe
-  const moon = ctx.createRadialGradient(170, 54, 4, 170, 54, 72);
-  moon.addColorStop(0.0, 'rgba(235, 246, 255, 1)');
-  moon.addColorStop(0.25, 'rgba(155, 198, 245, 0.65)');
-  moon.addColorStop(1.0, 'rgba(50, 90, 140, 0)');
+  const moon = ctx.createRadialGradient(170, 54, 6, 170, 54, 92);
+  moon.addColorStop(0.0, 'rgba(240, 248, 255, 1)');
+  moon.addColorStop(0.28, 'rgba(165, 206, 248, 0.72)');
+  moon.addColorStop(1.0, 'rgba(55, 96, 148, 0)');
   ctx.fillStyle = moon;
-  ctx.fillRect(80, 0, 180, 140);
+  ctx.fillRect(70, 0, 200, 155);
 
   // Warm sodium + cool halide harbor floodlight reflections along horizon
   const lights = [
-    [60, 118, 42, 'rgba(255, 182, 86, 0.95)'],
-    [195, 116, 48, 'rgba(145, 210, 255, 0.9)'],
-    [325, 120, 44, 'rgba(255, 170, 72, 0.92)'],
-    [450, 115, 42, 'rgba(155, 212, 255, 0.85)'],
-    [258, 126, 22, 'rgba(255, 70, 55, 0.55)'],
+    [60, 118, 52, 'rgba(255, 188, 96, 0.96)'],
+    [195, 116, 58, 'rgba(155, 216, 255, 0.94)'],
+    [325, 120, 54, 'rgba(255, 178, 82, 0.94)'],
+    [450, 115, 52, 'rgba(162, 218, 255, 0.90)'],
+    [258, 126, 28, 'rgba(255, 82, 66, 0.62)'],
   ];
   for (const [lx, ly, lr, col] of lights) {
     const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, lr);

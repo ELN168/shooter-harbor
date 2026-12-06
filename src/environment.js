@@ -297,9 +297,9 @@ function createWetPierMaterial(texturePack, initialRipplesOn) {
     roughnessMap: texturePack.asphaltRoughness,
     bumpMap: texturePack.asphaltBump,
     bumpScale: 0.04,
-    metalness: 0.35,
-    roughness: 0.92,
-    envMapIntensity: 1.8,
+    metalness: 0.14,
+    roughness: 0.90,
+    envMapIntensity: 2.0,
   });
 
   mat.customProgramCacheKey = () => 'harbor-wet-pier-ripples-v1';
@@ -352,8 +352,8 @@ function createWetPierMaterial(texturePack, initialRipplesOn) {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         if (uRippleStrength > 0.001) {
-          // Only perturb smooth mirror-gloss puddle regions (low roughnessFactor)
-          float puddleMask = smoothstep(0.30, 0.09, roughnessFactor) * uRippleStrength;
+          // Only perturb smooth wet puddle regions (low roughnessFactor)
+          float puddleMask = smoothstep(0.38, 0.16, roughnessFactor) * uRippleStrength;
           float distFade = smoothstep(42.0, 7.0, length(vPierWorldPos.xz - cameraPosition.xz));
           float wMask = puddleMask * distFade;
           if (wMask > 0.005) {
@@ -869,13 +869,18 @@ export function createHarborEnvironment(scene, texturePack, initialQuality = 'hi
   root.add(moonLight.target);
 
   // Ambient overcast harbor hemisphere fill
-  const hemiLight = new THREE.HemisphereLight(0x2d4868, 0x0b1118, 0.55);
+  const hemiLight = new THREE.HemisphereLight(0x4b709c, 0x1b2838, 0.95);
   root.add(hemiLight);
 
-  // Subtle low-intensity southern bounce fill (no shadows) so shadowed container corrugations stay readable
-  const bounceLight = new THREE.DirectionalLight(0x2e4e72, 0.26);
+  // Subtle southern-east bounce fill (no shadows) so shadowed container corrugations stay readable
+  const bounceLight = new THREE.DirectionalLight(0x456b96, 0.45);
   bounceLight.position.set(22, 16, 44);
   root.add(bounceLight);
+
+  // Gentle western/left-flank harbor sky fill (no shadows) to lift deep shadow side of west container corridor
+  const westFillLight = new THREE.DirectionalLight(0x4b6e98, 0.42);
+  westFillLight.position.set(-38, 18, 14);
+  root.add(westFillLight);
 
   // =========================================================================
   // 2. WET REFLECTIVE HARBOR PIER, QUAY WALL, BOLLARDS & ANIMATED SEA
@@ -1288,8 +1293,8 @@ export function createHarborEnvironment(scene, texturePack, initialQuality = 'hi
     // Dynamic PointLight (no shadow casting for 60 FPS mobile performance!)
     // First 4 poles line the main central avenue; last 2 illuminate outer flanks
     const isOuterFlank = i >= 4;
-    const plIntensity = isOuterFlank ? 34 : 44;
-    const pl = new THREE.PointLight(p.color, plIntensity, 30, 1.6);
+    const plIntensity = isOuterFlank ? 48 : 54;
+    const pl = new THREE.PointLight(p.color, plIntensity, 36, 1.6);
     pl.position.set(headWorld.x, headWorld.y - 0.65, headWorld.z);
     pl.castShadow = false;
     pl.userData.baseIntensity = plIntensity;
